@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { VCard, VPageHeader, VPagination, VSpace, VEmpty, VButton, VEntity, VEntityField, VStatusDot, Dialog, VLoading, Toast, VEntityContainer, VDropdownItem, VModal } from '@halo-dev/components'
+import { VCard, VPageHeader, VPagination, VSpace, VEmpty, VButton, VEntity, VEntityField, VStatusDot, Dialog, VLoading, Toast, VEntityContainer, VDropdownItem, VModal, VTag } from '@halo-dev/components'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouteQuery } from '@vueuse/router'
 import RiRefreshLine from '~icons/ri/refresh-line'
@@ -152,12 +152,12 @@ const getCallTypeLabel = (log: AiChatLog) => {
   return '非流'
 }
 
-const getCallTypeClass = (log: AiChatLog) => {
+const getCallTypeColor = (log: AiChatLog): 'primary' | 'info' | 'warning' | 'success' => {
   const callType = log.spec.callType
-  if (callType === 'STREAM') return 'bg-teal-100 text-teal-600'
-  if (callType === 'EMBEDDING') return 'bg-orange-100 text-orange-600'
-  if (callType === 'IMAGE') return 'bg-pink-100 text-pink-600'
-  return 'bg-purple-100 text-purple-600'
+  if (callType === 'STREAM') return 'info'
+  if (callType === 'EMBEDDING') return 'warning'
+  if (callType === 'IMAGE') return 'success'
+  return 'primary'
 }
 
 const getResponseContent = (log: AiChatLog) => {
@@ -198,229 +198,231 @@ onMounted(() => {
 </script>
 
 <template>
-  <VPageHeader title="AI 调用日志">
-    <template #icon>
-      <RiRobot2Line class=":uno: mr-2 self-center" />
-    </template>
-    <template #actions>
-      <VSpace>
-        <HasPermission :permissions="['plugin:aimodel-hub:manage']">
-          <VButton size="sm" type="danger" @click="handleClearLogs">
+  <div data-aimodel-hub-ui>
+    <VPageHeader title="AI 调用日志">
+      <template #icon>
+        <RiRobot2Line class=":uno: mr-2 self-center" />
+      </template>
+      <template #actions>
+        <VSpace>
+          <HasPermission :permissions="['plugin:aimodel-hub:manage']">
+            <VButton size="sm" color="danger" @click="handleClearLogs">
+              <template #icon>
+                <RiDeleteBin6Line />
+              </template>
+              清空日志
+            </VButton>
+          </HasPermission>
+          <VButton size="sm" @click="handleRefresh" :loading="refreshing">
             <template #icon>
-              <RiDeleteBin6Line />
+              <RiRefreshLine />
             </template>
-            清空日志
+            刷新
           </VButton>
-        </HasPermission>
-        <VButton size="sm" @click="handleRefresh" :loading="refreshing">
-          <template #icon>
-            <RiRefreshLine />
-          </template>
-          刷新
-        </VButton>
-      </VSpace>
-    </template>
-  </VPageHeader>
-
-  <div class=":uno: m-0 md:m-4">
-    <!-- 统计卡片 -->
-    <div v-if="stats" class=":uno: mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <VCard :body-class="['!p-4']">
-        <div class=":uno: text-sm text-gray-500">总调用次数</div>
-        <div class=":uno: mt-1 text-2xl font-semibold text-gray-800">{{ stats.totalCalls }}</div>
-        <div class=":uno: mt-2 flex items-center gap-3 text-xs">
-          <VStatusDot state="success" :text="`${stats.successCount}`" :animate="false" />
-          <VStatusDot state="error" :text="`${stats.failCount}`" :animate="false" />
-        </div>
-      </VCard>
-      <VCard :body-class="['!p-4']">
-        <div class=":uno: text-sm text-gray-500">总 Token 使用</div>
-        <div class=":uno: mt-1 text-2xl font-semibold text-gray-800">{{ stats.totalTokens.toLocaleString() }}</div>
-        <div class=":uno: mt-2 text-xs text-gray-400">
-          输入 {{ stats.totalPromptTokens.toLocaleString() }} / 输出 {{ stats.totalCompletionTokens.toLocaleString() }}
-        </div>
-      </VCard>
-      <VCard :body-class="['!p-4']">
-        <div class=":uno: text-sm text-gray-500">今日调用</div>
-        <div class=":uno: mt-1 text-2xl font-semibold text-gray-800">{{ stats.todayCalls }}</div>
-        <div class=":uno: mt-2 text-xs text-gray-400">
-          占总调用 {{ stats.totalCalls ? ((stats.todayCalls / stats.totalCalls) * 100).toFixed(1) : 0 }}%
-        </div>
-      </VCard>
-      <VCard :body-class="['!p-4']">
-        <div class=":uno: text-sm text-gray-500">今日 Token</div>
-        <div class=":uno: mt-1 text-2xl font-semibold text-gray-800">{{ stats.todayTokens.toLocaleString() }}</div>
-        <div class=":uno: mt-2 text-xs text-gray-400">
-          占总量 {{ stats.totalTokens ? ((stats.todayTokens / stats.totalTokens) * 100).toFixed(1) : 0 }}%
-        </div>
-      </VCard>
-    </div>
-
-    <!-- 日志列表 -->
-    <VCard :body-class="['!p-0']">
-      <template #header>
-        <div class=":uno: block w-full bg-gray-50 px-4 py-3">
-          <div class=":uno: relative flex flex-col items-start sm:flex-row sm:items-center">
-            <div class=":uno: flex w-full flex-1 sm:w-auto">
-              <span class=":uno: text-base font-medium">日志列表</span>
-            </div>
-          </div>
-        </div>
+        </VSpace>
       </template>
+    </VPageHeader>
 
-      <VLoading v-if="loading" />
-      
-      <VEmpty v-else-if="!logs?.items?.length" message="暂无日志" title="当前没有调用记录">
-        <template #actions>
-          <VSpace>
-            <VButton @click="handleRefresh">刷新</VButton>
-          </VSpace>
-        </template>
-      </VEmpty>
-
-      <VEntityContainer v-else>
-        <VEntity v-for="log in logs?.items" :key="log.metadata.name">
-          <template #start>
-            <div 
-              v-tooltip="'点击查看返回结果'" 
-              @click="handleViewResponse(log)" 
-              class=":uno: cursor-pointer"
-            >
-              <VEntityField
-                :title="log.spec.userMessage || '无消息'"
-                :description="`${log.spec.provider} / ${log.spec.model}`"
-                width="20rem"
-              />
-            </div>
-          </template>
-          <template #end>
-            <VEntityField>
-              <template #description>
-                <span :class="[':uno: rounded px-2 py-1 text-xs', getCallTypeClass(log)]">
-                  {{ getCallTypeLabel(log) }}
-                </span>
-              </template>
-            </VEntityField>
-            <VEntityField>
-              <template #description>
-                <VStatusDot
-                  :state="log.status?.success ? 'success' : 'error'"
-                  :text="log.status?.success ? '成功' : '失败'"
-                  :animate="false"
-                />
-              </template>
-            </VEntityField>
-            <VEntityField v-if="log.status">
-              <template #description>
-                <span class=":uno: text-xs text-gray-500">
-                  {{ log.status.totalTokens }} tokens
-                </span>
-              </template>
-            </VEntityField>
-            <VEntityField v-if="log.status">
-              <template #description>
-                <span class=":uno: text-xs text-gray-500">
-                  {{ formatDuration(log.status.durationMs) }}
-                </span>
-              </template>
-            </VEntityField>
-            <VEntityField>
-              <template #description>
-                <span class=":uno: truncate text-xs tabular-nums text-gray-500">
-                  {{ utils.date.format(log.spec.requestTime) }}
-                </span>
-              </template>
-            </VEntityField>
-          </template>
-          <template #dropdownItems>
-            <VDropdownItem @click="handleViewResponse(log)">
-              查看返回日志
-            </VDropdownItem>
-            <HasPermission :permissions="['plugin:aimodel-hub:manage']">
-              <VDropdownItem type="danger" @click="handleDelete(log)">
-                删除
-              </VDropdownItem>
-            </HasPermission>
-          </template>
-        </VEntity>
-      </VEntityContainer>
-
-      <template #footer>
-        <VPagination
-          v-model:page="page"
-          v-model:size="size"
-          page-label="页"
-          size-label="条 / 页"
-          :total-label="`共 ${total} 项数据`"
-          :total="total"
-          :size-options="[20, 50, 100]"
-        />
-      </template>
-    </VCard>
-
-    <!-- 返回结果弹窗 -->
-    <VModal
-      v-model:visible="showResponseModal"
-      :title="selectedLog?.status?.success ? '返回结果' : '错误信息'"
-      :width="600"
-    >
-      <div v-if="selectedLog" class=":uno: space-y-4">
-        <!-- 图像类型：展示图片 -->
-        <template v-if="isImageLog(selectedLog) && selectedLog.status?.success">
-          <div class=":uno: text-sm text-gray-600 mb-2">
-            生成的图像：
+    <div class=":uno: m-0 md:m-4">
+      <!-- 统计卡片 -->
+      <div v-if="stats" class=":uno: mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <VCard :body-class="['!p-4']">
+          <div class=":uno: text-sm text-foreground-muted">总调用次数</div>
+          <div class=":uno: mt-1 text-2xl font-semibold text-foreground">{{ stats.totalCalls }}</div>
+          <div class=":uno: mt-2 flex items-center gap-3 text-xs">
+            <VStatusDot color="success" :text="`${stats.successCount}`" :animate="false" />
+            <VStatusDot color="danger" :text="`${stats.failCount}`" :animate="false" />
           </div>
-          <div class=":uno: grid grid-cols-1 gap-4">
-            <div
-              v-for="(url, index) in extractImageUrls(selectedLog.status?.responseSummary || '')"
-              :key="index"
-              class=":uno: overflow-hidden rounded-lg border border-gray-200"
-            >
-              <img
-                :src="url"
-                :alt="`生成图像 ${index + 1}`"
-                class=":uno: w-full h-auto max-h-96 object-contain bg-gray-50"
-                loading="lazy"
-              />
-              <div class=":uno: p-2 bg-gray-50 border-t border-gray-200">
-                <a
-                  :href="url"
-                  target="_blank"
-                  class=":uno: text-xs text-blue-600 hover:underline break-all"
-                >
-                  {{ url }}
-                </a>
+        </VCard>
+        <VCard :body-class="['!p-4']">
+          <div class=":uno: text-sm text-foreground-muted">总 Token 使用</div>
+          <div class=":uno: mt-1 text-2xl font-semibold text-foreground">{{ stats.totalTokens.toLocaleString() }}</div>
+          <div class=":uno: mt-2 text-xs text-foreground-subtle">
+            输入 {{ stats.totalPromptTokens.toLocaleString() }} / 输出 {{ stats.totalCompletionTokens.toLocaleString() }}
+          </div>
+        </VCard>
+        <VCard :body-class="['!p-4']">
+          <div class=":uno: text-sm text-foreground-muted">今日调用</div>
+          <div class=":uno: mt-1 text-2xl font-semibold text-foreground">{{ stats.todayCalls }}</div>
+          <div class=":uno: mt-2 text-xs text-foreground-subtle">
+            占总调用 {{ stats.totalCalls ? ((stats.todayCalls / stats.totalCalls) * 100).toFixed(1) : 0 }}%
+          </div>
+        </VCard>
+        <VCard :body-class="['!p-4']">
+          <div class=":uno: text-sm text-foreground-muted">今日 Token</div>
+          <div class=":uno: mt-1 text-2xl font-semibold text-foreground">{{ stats.todayTokens.toLocaleString() }}</div>
+          <div class=":uno: mt-2 text-xs text-foreground-subtle">
+            占总量 {{ stats.totalTokens ? ((stats.todayTokens / stats.totalTokens) * 100).toFixed(1) : 0 }}%
+          </div>
+        </VCard>
+      </div>
+
+      <!-- 日志列表 -->
+      <VCard :body-class="['!p-0']">
+        <template #header>
+          <div class=":uno: block w-full bg-surface-subtle px-4 py-3">
+            <div class=":uno: relative flex flex-col items-start sm:flex-row sm:items-center">
+              <div class=":uno: flex w-full flex-1 sm:w-auto">
+                <span class=":uno: text-base font-medium text-foreground">日志列表</span>
               </div>
             </div>
           </div>
-          <div
-            v-if="extractImageUrls(selectedLog.status?.responseSummary || '').length === 0"
-            class=":uno: text-gray-500 text-sm"
-          >
-            {{ selectedLog.status?.responseSummary || '无图像信息' }}
-          </div>
         </template>
 
-        <!-- 文字类型或失败：展示文本 -->
-        <template v-else>
-          <div class=":uno: rounded-lg bg-gray-50 p-4">
-            <pre class=":uno: whitespace-pre-wrap break-words text-sm text-gray-700 font-mono">{{ getResponseContent(selectedLog) }}</pre>
-          </div>
-        </template>
+        <VLoading v-if="loading" />
 
-        <!-- 调用信息 -->
-        <div class=":uno: border-t border-gray-200 pt-4 mt-4">
-          <div class=":uno: grid grid-cols-2 gap-2 text-xs text-gray-500">
-            <div>供应商：{{ selectedLog.spec.provider }}</div>
-            <div>模型：{{ selectedLog.spec.model }}</div>
-            <div>耗时：{{ formatDuration(selectedLog.status?.durationMs) }}</div>
-            <div>Tokens：{{ selectedLog.status?.totalTokens || 0 }}</div>
+        <VEmpty v-else-if="!logs?.items?.length" message="暂无日志" title="当前没有调用记录">
+          <template #actions>
+            <VSpace>
+              <VButton @click="handleRefresh">刷新</VButton>
+            </VSpace>
+          </template>
+        </VEmpty>
+
+        <VEntityContainer v-else>
+          <VEntity v-for="log in logs?.items" :key="log.metadata.name">
+            <template #start>
+              <div
+                v-tooltip="'点击查看返回结果'"
+                @click="handleViewResponse(log)"
+                class=":uno: cursor-pointer"
+              >
+                <VEntityField
+                  :title="log.spec.userMessage || '无消息'"
+                  :description="`${log.spec.provider} / ${log.spec.model}`"
+                  width="20rem"
+                />
+              </div>
+            </template>
+            <template #end>
+              <VEntityField>
+                <template #description>
+                  <VTag :color="getCallTypeColor(log)" variant="soft" size="sm">
+                    {{ getCallTypeLabel(log) }}
+                  </VTag>
+                </template>
+              </VEntityField>
+              <VEntityField>
+                <template #description>
+                  <VStatusDot
+                    :color="log.status?.success ? 'success' : 'danger'"
+                    :text="log.status?.success ? '成功' : '失败'"
+                    :animate="false"
+                  />
+                </template>
+              </VEntityField>
+              <VEntityField v-if="log.status">
+                <template #description>
+                  <span class=":uno: text-xs text-foreground-muted">
+                    {{ log.status.totalTokens }} tokens
+                  </span>
+                </template>
+              </VEntityField>
+              <VEntityField v-if="log.status">
+                <template #description>
+                  <span class=":uno: text-xs text-foreground-muted">
+                    {{ formatDuration(log.status.durationMs) }}
+                  </span>
+                </template>
+              </VEntityField>
+              <VEntityField>
+                <template #description>
+                  <span class=":uno: truncate text-xs tabular-nums text-foreground-muted">
+                    {{ utils.date.format(log.spec.requestTime) }}
+                  </span>
+                </template>
+              </VEntityField>
+            </template>
+            <template #dropdownItems>
+              <VDropdownItem @click="handleViewResponse(log)">
+                查看返回日志
+              </VDropdownItem>
+              <HasPermission :permissions="['plugin:aimodel-hub:manage']">
+                <VDropdownItem type="danger" @click="handleDelete(log)">
+                  删除
+                </VDropdownItem>
+              </HasPermission>
+            </template>
+          </VEntity>
+        </VEntityContainer>
+
+        <template #footer>
+          <VPagination
+            v-model:page="page"
+            v-model:size="size"
+            page-label="页"
+            size-label="条 / 页"
+            :total-label="`共 ${total} 项数据`"
+            :total="total"
+            :size-options="[20, 50, 100]"
+          />
+        </template>
+      </VCard>
+
+      <!-- 返回结果弹窗 -->
+      <VModal
+        v-model:visible="showResponseModal"
+        :title="selectedLog?.status?.success ? '返回结果' : '错误信息'"
+        :width="600"
+      >
+        <div v-if="selectedLog" data-aimodel-hub-ui class=":uno: space-y-4">
+          <!-- 图像类型：展示图片 -->
+          <template v-if="isImageLog(selectedLog) && selectedLog.status?.success">
+            <div class=":uno: mb-2 text-sm text-foreground-secondary">
+              生成的图像：
+            </div>
+            <div class=":uno: grid grid-cols-1 gap-4">
+              <div
+                v-for="(url, index) in extractImageUrls(selectedLog.status?.responseSummary || '')"
+                :key="index"
+                class=":uno: overflow-hidden rounded-lg border border-border"
+              >
+                <img
+                  :src="url"
+                  :alt="`生成图像 ${index + 1}`"
+                  class=":uno: h-auto max-h-96 w-full bg-surface-subtle object-contain"
+                  loading="lazy"
+                />
+                <div class=":uno: border-t border-border bg-surface-subtle p-2">
+                  <a
+                    :href="url"
+                    target="_blank"
+                    class=":uno: break-all text-xs text-link hover:underline"
+                  >
+                    {{ url }}
+                  </a>
+                </div>
+              </div>
+            </div>
+            <div
+              v-if="extractImageUrls(selectedLog.status?.responseSummary || '').length === 0"
+              class=":uno: text-sm text-foreground-muted"
+            >
+              {{ selectedLog.status?.responseSummary || '无图像信息' }}
+            </div>
+          </template>
+
+          <!-- 文字类型或失败：展示文本 -->
+          <template v-else>
+            <div class=":uno: rounded-lg bg-surface-subtle p-4">
+              <pre class=":uno: break-words whitespace-pre-wrap font-mono text-sm text-foreground">{{ getResponseContent(selectedLog) }}</pre>
+            </div>
+          </template>
+
+          <!-- 调用信息 -->
+          <div class=":uno: mt-4 border-t border-border pt-4">
+            <div class=":uno: grid grid-cols-2 gap-2 text-xs text-foreground-muted">
+              <div>供应商：{{ selectedLog.spec.provider }}</div>
+              <div>模型：{{ selectedLog.spec.model }}</div>
+              <div>耗时：{{ formatDuration(selectedLog.status?.durationMs) }}</div>
+              <div>Tokens：{{ selectedLog.status?.totalTokens || 0 }}</div>
+            </div>
           </div>
         </div>
-      </div>
-      <template #footer>
-        <VButton @click="showResponseModal = false">关闭</VButton>
-      </template>
-    </VModal>
+        <template #footer>
+          <VButton @click="showResponseModal = false">关闭</VButton>
+        </template>
+      </VModal>
+    </div>
   </div>
 </template>

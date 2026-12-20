@@ -22,7 +22,7 @@ compileTestJava.options.encoding = "UTF-8"
 javadoc.options.encoding = "UTF-8"
 
 dependencies {
-    api platform('run.halo.tools.platform:plugin:2.22.0')
+    api platform('run.halo.tools.platform:plugin:2.28.0')
     compileOnly 'run.halo.app:api'
 }
 

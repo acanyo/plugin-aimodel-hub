@@ -1,23 +1,25 @@
-import type { RsbuildConfig } from "@rsbuild/core";
-import { rsbuildConfig } from '@halo-dev/ui-plugin-bundler-kit';
-import Icons from "unplugin-icons/rspack";
-import { pluginSass } from "@rsbuild/plugin-sass";
-import { UnoCSSRspackPlugin } from "@unocss/webpack/rspack";
+import type { ConfigParams, RsbuildConfig } from '@rsbuild/core'
+import { rsbuildConfig } from '@halo-dev/ui-plugin-bundler-kit/rsbuild'
+import { pluginSass } from '@rsbuild/plugin-sass'
+import { UnoCSSRspackPlugin } from '@unocss/webpack/rspack'
+import Icons from 'unplugin-icons/rspack'
 
-export default rsbuildConfig({
+const config: (env: ConfigParams) => RsbuildConfig = rsbuildConfig({
   manifestPath: '../app/src/main/resources/plugin.yaml',
   rsbuild: {
     resolve: {
       alias: {
-        "@": "./src",
+        '@': './src',
       },
     },
     plugins: [pluginSass()],
     tools: {
       rspack: {
         cache: false,
-        plugins: [Icons({ compiler: "vue3" }), UnoCSSRspackPlugin()],
+        plugins: [Icons({ compiler: 'vue3' }), UnoCSSRspackPlugin()],
       },
     },
   },
-}) as RsbuildConfig
+})
+
+export default config
